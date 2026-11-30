@@ -928,6 +928,23 @@ function viewEstoque(v, f) {
     const ativos = rows => rows.filter(r => r.status === 'Ativo');
     let tabela, matrizSel = null;
 
+    // 30/11: Últimas unidades no site — unidades à venda agora (avulso + links), atualiza sozinho a cada 30 s
+    const cu = div(v, 'card'); cu.style.marginBottom = '18px';
+    const ultimas = () => rpc('estoque_ultimas_unidades', {p_limite: 100}).then(rows => {
+      if (!document.body.contains(cu)) { clearInterval(window.__ultInt); return; }
+      const lido = rows.length && rows[0].site_lido_em ? new Date(rows[0].site_lido_em) : null;
+      const min = lido ? Math.max(0, Math.round((Date.now() - lido) / 60000)) : null;
+      const quando = lido ? `site lido às ${lido.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit', timeZone:'America/Sao_Paulo'})} (${min === 0 ? 'há menos de 1 min' : 'há ' + min + ' min'}) · atualiza sozinho a cada 30 s` : '';
+      const vendendo = rows.filter(r => n(r.a_venda) > 0), esgot = rows.filter(r => n(r.a_venda) === 0);
+      const chip = r => { const q = n(r.a_venda), red = q <= 30;
+        return `<span title="${esc(r.sku)} · público ${fInt(r.publico)} · links ${fInt(r.links)} · em kits ${fInt(r.kits)}" style="display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:8px;font-size:12px;background:${red ? '#FBEAE5' : '#FCF0DC'}"><b style="color:${red ? COR.erro : COR.alerta}">${fInt(q)}</b> ${esc(r.nome)}</span>`; };
+      cu.innerHTML = `<h3>Últimas unidades <em>no site</em></h3>
+        <div class="hint">Unidades à venda agora no anúncio + links exclusivos (kits e caixas à parte) · até 100 unidades · ${quando}</div>
+        <div style="margin-top:10px">${vendendo.length ? vendendo.map(chip).join('') : '<span class="hint">Nenhum produto com 100 unidades ou menos.</span>'}</div>
+        ${esgot.length ? `<div class="hint" style="margin-top:6px"><b style="color:${COR.erro}">Esgotados no site:</b> ${esgot.map(r => esc(r.nome)).join(' · ')}</div>` : ''}`;
+    }).catch(e => { cu.innerHTML = `<h3>Últimas unidades <em>no site</em></h3><div class="err">Não foi possível carregar. ${esc(e.message||'')}</div>`; });
+    clearInterval(window.__ultInt); ultimas(); window.__ultInt = setInterval(ultimas, 30000);
+
     const kp = div(v), al = div(v), g = div(v, 'grid g2'), cM = div(g, 'card'), cR = div(g, 'card'), ct = div(v, 'card'), ck = div(v, 'card'), cs = div(v, 'card');
     simulacoes(cs);
     ct.style.marginBottom = '18px';
